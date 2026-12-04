@@ -1,0 +1,1642 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>UNO! 4-PLAYER CLASSIC — 4人対戦カードゲーム</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Fredoka, Montserrat, Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Montserrat:wght@700;800;900&family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --uno-red: #E52521;
+      --uno-blue: #0066B3;
+      --uno-green: #28A745;
+      --uno-yellow: #F7C600;
+      --uno-black: #18181B;
+    }
+
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background-color: #0b1926;
+      background-image:
+        radial-gradient(circle at 50% 42%, #153c34 0%, #0d252b 52%, #07111a 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+
+    .font-uno {
+      font-family: 'Fredoka', 'Montserrat', sans-serif;
+    }
+
+    /* 回転進行方向リング */
+    @keyframes spinClockwise {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes spinCounterClockwise {
+      0% { transform: rotate(360deg); }
+      100% { transform: rotate(0deg); }
+    }
+
+    .dir-ring-cw {
+      animation: spinClockwise 14s linear infinite;
+    }
+    .dir-ring-ccw {
+      animation: spinCounterClockwise 14s linear infinite;
+    }
+
+    /* 手番発光リング */
+    @keyframes turnGlow {
+      0%, 100% { box-shadow: 0 0 0 2.5px #F7C600, 0 0 18px rgba(247, 198, 0, 0.55); }
+      50% { box-shadow: 0 0 0 3px #ffffff, 0 0 26px rgba(247, 198, 0, 0.95); }
+    }
+    .seat-turn-active {
+      animation: turnGlow 1.25s ease-in-out infinite;
+      border-color: #F7C600 !important;
+    }
+
+    /* UNOボタン＆指摘ボタンの強調パルス */
+    @keyframes unoPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(229, 37, 33, 0.75); }
+      50% { transform: scale(1.07); box-shadow: 0 0 0 10px rgba(229, 37, 33, 0); }
+    }
+    .uno-btn-urgent {
+      animation: unoPulse 0.9s infinite;
+    }
+
+    /* カード本体スタイル（白い外枠＋角丸＋立体影） */
+    .uno-card {
+      background-color: #ffffff;
+      padding: 4px;
+      border-radius: 11px;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(0, 0, 0, 0.25);
+      position: relative;
+      user-select: none;
+      transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.25), filter 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .uno-card-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 7.5px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 中央の斜め楕円 */
+    .uno-oval {
+      position: absolute;
+      width: 86%;
+      height: 62%;
+      background-color: #ffffff;
+      border-radius: 50%;
+      transform: rotate(-28deg);
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.22);
+      z-index: 1;
+    }
+
+    /* ワイルド系カード用 4色スプリット楕円 */
+    .uno-oval-wild {
+      position: absolute;
+      width: 86%;
+      height: 62%;
+      border-radius: 50%;
+      transform: rotate(-28deg);
+      background: conic-gradient(
+        from 0deg,
+        #E52521 0deg 90deg,
+        #0066B3 90deg 180deg,
+        #F7C600 180deg 270deg,
+        #28A745 270deg 360deg
+      );
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      z-index: 1;
+    }
+
+    /* 出せる手札の浮き上がり＆ハイライト */
+    .hand-card-playable {
+      transform: translateY(-10px);
+      box-shadow: 0 12px 22px rgba(0, 0, 0, 0.6), 0 0 0 2.5px #F7C600;
+      cursor: pointer;
+    }
+    .hand-card-playable:hover {
+      transform: translateY(-18px) scale(1.06);
+      z-index: 40 !important;
+    }
+
+    /* 出せない手札の減光 */
+    .hand-card-disabled {
+      filter: brightness(0.58) saturate(0.75);
+      cursor: not-allowed;
+    }
+
+    /* 山札の引けるパルス */
+    @keyframes drawDeckGlow {
+      0%, 100% { box-shadow: 0 0 0 2.5px #F7C600, 0 0 18px rgba(247, 198, 0, 0.7); }
+      50% { box-shadow: 0 0 0 4px #ffffff, 0 0 28px rgba(247, 198, 0, 1); }
+    }
+    .deck-drawable {
+      animation: drawDeckGlow 1.1s infinite;
+      cursor: pointer;
+    }
+    .deck-drawable:hover {
+      transform: scale(1.05);
+    }
+
+    /* トースト通知アニメーション */
+    @keyframes toastPop {
+      0% { opacity: 0; transform: translate(-50%, -14px) scale(0.92); }
+      15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      85% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -10px) scale(0.95); }
+    }
+    .toast-banner {
+      animation: toastPop 2.4s cubic-bezier(0.2, 0.9, 0.3, 1.1) forwards;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between selection:bg-[#F7C600] selection:text-black">
+
+  <!-- 画面上部フローティングイベント通知（UNO宣言・指摘・リバース・累積警告など） -->
+  <div id="toastLayer" class="fixed top-16 left-1/2 z-50 pointer-events-none w-full max-w-md px-4"></div>
+
+  <!-- メインコンテナ -->
+  <main class="w-full max-w-5xl mx-auto px-2 sm:px-4 py-2 sm:py-3.5 flex-grow flex flex-col justify-between gap-2">
+
+    <!-- ==================== トップヘッダー＆ルール設定バー ==================== -->
+    <header class="w-full bg-slate-950/85 backdrop-blur-md border border-white/15 rounded-2xl px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xl">
+      <!-- タイトルロゴ -->
+      <div class="flex items-center gap-2.5">
+        <div class="px-2.5 py-1 rounded-xl bg-[#E52521] border-2 border-[#F7C600] shadow-md -rotate-3">
+          <span class="font-uno text-lg sm:text-xl font-bold tracking-wider text-[#F7C600] drop-shadow-[0_2px_0_#000]">UNO!</span>
+        </div>
+        <div>
+          <h1 class="font-uno text-sm sm:text-lg font-bold tracking-wide text-white leading-tight">
+            4-PLAYER CLASSIC
+          </h1>
+          <p class="text-[10px] text-slate-400 font-bold">公式108枚デッキ・4人対戦</p>
+        </div>
+      </div>
+
+      <!-- コントロール群 -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <!-- ドロー累積（スタッキング）切替スイッチ -->
+        <button
+          id="stackToggleBtn"
+          type="button"
+          onclick="toggleStackingRule()"
+          title="ドロー2にドロー2、ドロー4にドロー4を重ねて次の人へ回せるルール"
+          class="px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer bg-emerald-600/25 border-emerald-400 text-emerald-200"
+        >
+          <span>ドロー累積:</span>
+          <span id="stackLabelText" class="font-uno text-white">ON</span>
+        </button>
+
+        <!-- 進行速度切替（標準 / 高速） -->
+        <button
+          id="speedToggleBtn"
+          type="button"
+          onclick="toggleGameSpeed()"
+          class="px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/15 text-[11px] sm:text-xs font-extrabold text-slate-200 transition-all cursor-pointer"
+        >
+          速度: <span id="speedLabelText" class="text-[#F7C600]">標準</span>
+        </button>
+
+        <!-- 効果音ミュート切替 -->
+        <button
+          id="soundToggleBtn"
+          type="button"
+          onclick="toggleSound()"
+          aria-label="効果音切り替え"
+          class="p-1.5 sm:p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/15 text-[#F7C600] transition-all cursor-pointer"
+        >
+          <svg id="soundOnIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"></path>
+          </svg>
+          <svg id="soundOffIcon" class="w-4 h-4 hidden text-slate-400" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"></path>
+          </svg>
+        </button>
+
+        <!-- 新規ゲームリセット -->
+        <button
+          type="button"
+          onclick="startNewGame()"
+          class="px-2.5 py-1.5 rounded-xl bg-[#E52521] hover:bg-red-600 border border-white/30 text-[11px] sm:text-xs font-extrabold text-white shadow-sm transition-all cursor-pointer"
+        >
+          新規ゲーム
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== 4人囲みメインプレイフィールド ==================== -->
+    <section class="w-full flex-grow flex flex-col justify-between gap-2.5 my-1">
+
+      <!-- 上座席：CPU 2（LEO） -->
+      <div class="flex justify-center">
+        <div id="seatBox_2" class="w-full max-w-sm bg-slate-900/85 border-2 border-white/15 rounded-2xl p-2 sm:p-2.5 shadow-lg transition-all relative">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="w-9 h-9 rounded-full bg-blue-600/30 border-2 border-blue-400 flex items-center justify-center text-lg shrink-0">🎧</div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs sm:text-sm font-black text-white truncate">CPU2・LEO</span>
+                  <span id="cpuUnoBadge_2" class="hidden px-1.5 py-0.2 rounded bg-[#E52521] text-[#F7C600] font-uno text-[10px] font-bold border border-white">UNO!</span>
+                </div>
+                <div id="cpuQuote_2" class="text-[10px] sm:text-[11px] text-slate-300 truncate">「リズム良く攻めていくよ！」</div>
+              </div>
+            </div>
+
+            <!-- 残り枚数＆ミニ裏面カード -->
+            <div class="flex items-center gap-2 shrink-0">
+              <button
+                id="catchBtn_2"
+                type="button"
+                onclick="catchCpuUnoForgot(2)"
+                class="hidden uno-btn-urgent px-2.5 py-1 rounded-lg bg-[#F7C600] text-black font-black text-[11px] border-2 border-white shadow-md cursor-pointer"
+              >
+                指摘！(+2)
+              </button>
+              <div class="flex items-center gap-1 bg-black/50 border border-white/15 px-2.5 py-1 rounded-xl">
+                <div class="w-4 h-6 rounded-xs bg-[#E52521] border border-white flex items-center justify-center">
+                  <span class="font-uno text-[7px] text-[#F7C600] -rotate-12">U</span>
+                </div>
+                <span id="cardCount_2" class="font-uno text-sm sm:text-base font-bold text-white">7</span>
+                <span class="text-[10px] text-slate-400">枚</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中段エリア：左(CPU1)・中央(山札＆捨て札＆方向リング)・右(CPU3) -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+
+        <!-- 左座席：CPU 1（MIA） -->
+        <div class="md:col-span-3 order-2 md:order-1">
+          <div id="seatBox_1" class="w-full bg-slate-900/85 border-2 border-white/15 rounded-2xl p-2 sm:p-2.5 shadow-lg transition-all">
+            <div class="flex md:flex-col items-center md:items-stretch justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="w-9 h-9 rounded-full bg-rose-600/30 border-2 border-rose-400 flex items-center justify-center text-lg shrink-0">🦊</div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1">
+                    <span class="text-xs font-black text-white truncate">CPU1・MIA</span>
+                    <span id="cpuUnoBadge_1" class="hidden px-1.5 py-0.2 rounded bg-[#E52521] text-[#F7C600] font-uno text-[10px] font-bold border border-white">UNO!</span>
+                  </div>
+                  <div id="cpuQuote_1" class="text-[10px] text-slate-300 truncate">「手札のバランスはバッチリ！」</div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-end md:justify-between gap-1.5 shrink-0">
+                <button
+                  id="catchBtn_1"
+                  type="button"
+                  onclick="catchCpuUnoForgot(1)"
+                  class="hidden uno-btn-urgent px-2 py-1 rounded-lg bg-[#F7C600] text-black font-black text-[10px] border-2 border-white shadow-md cursor-pointer"
+                >
+                  指摘！(+2)
+                </button>
+                <div class="flex items-center gap-1 bg-black/50 border border-white/15 px-2 py-1 rounded-xl">
+                  <div class="w-3.5 h-5 rounded-xs bg-[#E52521] border border-white flex items-center justify-center">
+                    <span class="font-uno text-[6px] text-[#F7C600] -rotate-12">U</span>
+                  </div>
+                  <span id="cardCount_1" class="font-uno text-sm font-bold text-white">7</span>
+                  <span class="text-[10px] text-slate-400">枚</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 中央エリア：進行方向リング・有効色インジケーター・山札・捨て札・累積ドロー表示 -->
+        <div class="md:col-span-6 order-1 md:order-2 flex flex-col items-center justify-center">
+          <div class="relative w-full max-w-md py-4 px-3 rounded-3xl bg-black/35 border border-white/15 flex flex-col items-center justify-center shadow-inner">
+
+            <!-- 上部：現在の有効色＆累積ドローバッジ -->
+            <div class="flex items-center justify-center gap-2 mb-3 z-10">
+              <div id="activeColorPill" class="flex items-center gap-2 px-3.5 py-1 rounded-full bg-slate-900/95 border-2 border-[#E52521] shadow-md transition-colors">
+                <span id="activeColorDot" class="w-3.5 h-3.5 rounded-full bg-[#E52521] border border-white"></span>
+                <span class="text-[11px] font-bold text-slate-300">場の色:</span>
+                <span id="activeColorName" class="text-xs font-black text-white">レッド（赤）</span>
+              </div>
+
+              <!-- 累積ドロー枚数警告バッジ（+2 / +4 / +6...） -->
+              <div id="pendingDrawBadge" class="hidden px-3 py-1 rounded-full bg-[#E52521] border-2 border-[#F7C600] text-white font-uno text-xs sm:text-sm font-bold shadow-lg animate-bounce">
+                累積 +<span id="pendingDrawCount">2</span>枚！
+              </div>
+            </div>
+
+            <!-- 中央テーブル（回転方向リング＋山札＋捨て札） -->
+            <div class="relative flex items-center justify-center gap-5 sm:gap-8 my-1">
+
+              <!-- 背景の進行方向回転アニメーションリング -->
+              <div id="directionRing" class="dir-ring-cw absolute w-56 h-56 sm:w-64 sm:h-64 rounded-full border-2 border-dashed border-white/20 pointer-events-none flex items-center justify-center">
+                <span class="absolute -top-3 text-lg text-[#F7C600] font-black drop-shadow">↻</span>
+                <span class="absolute -bottom-3 text-lg text-[#F7C600] font-black drop-shadow">↻</span>
+              </div>
+
+              <!-- 山札（DRAW PILE） -->
+              <div class="flex flex-col items-center gap-1.5 z-10">
+                <button
+                  id="drawPileBtn"
+                  type="button"
+                  onclick="handleDrawPileClick()"
+                  aria-label="山札から1枚引く"
+                  class="uno-card w-[74px] h-[108px] sm:w-[86px] sm:h-[126px] transition-all"
+                >
+                  <div class="uno-card-inner bg-[#18181B]">
+                    <div class="uno-oval" style="background-color: #E52521; border: 2px solid #F7C600;"></div>
+                    <span class="font-uno text-xl sm:text-2xl font-bold text-[#F7C600] -rotate-24 z-10 drop-shadow-[0_2px_0_#000] tracking-tight">
+                      UNO
+                    </span>
+                  </div>
+                </button>
+                <div class="text-[11px] font-bold text-slate-300 bg-black/60 px-2.5 py-0.5 rounded-full border border-white/10">
+                  山札 <span id="deckCountText" class="font-uno text-[#F7C600]">80</span>枚
+                </div>
+              </div>
+
+              <!-- 捨て札（DISCARD PILE） -->
+              <div class="flex flex-col items-center gap-1.5 z-10">
+                <div id="discardPileStack" class="relative w-[74px] h-[108px] sm:w-[86px] sm:h-[126px]">
+                  <!-- JavaScriptで直近の捨て札を重ねて描画 -->
+                </div>
+                <div class="text-[11px] font-bold text-slate-300 bg-black/60 px-2.5 py-0.5 rounded-full border border-white/10">
+                  進行: <span id="directionText" class="text-[#F7C600]">時計回り ↻</span>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- ターン案内メッセージバー -->
+            <div class="mt-3 w-full text-center px-3 py-1.5 rounded-xl bg-slate-950/85 border border-white/15 z-10">
+              <p id="turnStatusText" class="text-xs sm:text-sm font-extrabold text-white">
+                あなたの番です！出せるカードをタップするか山札を引いてください
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右座席：CPU 3（REX） -->
+        <div class="md:col-span-3 order-3">
+          <div id="seatBox_3" class="w-full bg-slate-900/85 border-2 border-white/15 rounded-2xl p-2 sm:p-2.5 shadow-lg transition-all">
+            <div class="flex md:flex-col items-center md:items-stretch justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="w-9 h-9 rounded-full bg-amber-600/30 border-2 border-amber-400 flex items-center justify-center text-lg shrink-0">🦁</div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1">
+                    <span class="text-xs font-black text-white truncate">CPU3・REX</span>
+                    <span id="cpuUnoBadge_3" class="hidden px-1.5 py-0.2 rounded bg-[#E52521] text-[#F7C600] font-uno text-[10px] font-bold border border-white">UNO!</span>
+                  </div>
+                  <div id="cpuQuote_3" class="text-[10px] text-slate-300 truncate">「ワイルドの使いどころが鍵だ。」</div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-end md:justify-between gap-1.5 shrink-0">
+                <button
+                  id="catchBtn_3"
+                  type="button"
+                  onclick="catchCpuUnoForgot(3)"
+                  class="hidden uno-btn-urgent px-2 py-1 rounded-lg bg-[#F7C600] text-black font-black text-[10px] border-2 border-white shadow-md cursor-pointer"
+                >
+                  指摘！(+2)
+                </button>
+                <div class="flex items-center gap-1 bg-black/50 border border-white/15 px-2 py-1 rounded-xl">
+                  <div class="w-3.5 h-5 rounded-xs bg-[#E52521] border border-white flex items-center justify-center">
+                    <span class="font-uno text-[6px] text-[#F7C600] -rotate-12">U</span>
+                  </div>
+                  <span id="cardCount_3" class="font-uno text-sm font-bold text-white">7</span>
+                  <span class="text-[10px] text-slate-400">枚</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ==================== 下座席：自分の手札＆UNO宣言ボタンエリア ==================== -->
+      <div id="seatBox_0" class="w-full bg-slate-950/90 border-2 border-white/20 rounded-2xl p-2.5 sm:p-3.5 shadow-2xl transition-all">
+
+        <!-- 上段：あなた情報 ＋ 引いたカード選択バー ＋ UNO宣言ボタン -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-full bg-emerald-600/30 border-2 border-emerald-400 flex items-center justify-center text-base">👑</div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs sm:text-sm font-black text-white">あなた (YOU)</span>
+                <span class="px-2 py-0.5 rounded-full bg-white/10 font-uno text-xs text-[#F7C600]">
+                  残り <span id="playerCardCount">7</span> 枚
+                </span>
+                <span id="playerUnoDeclaredBadge" class="hidden px-2 py-0.5 rounded bg-emerald-500 text-black font-uno text-[11px] font-bold">
+                  UNO宣言済！
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 引いたカードがそのまま出せる時の「出す / パス」選択パネル -->
+          <div id="drawnChoiceBar" class="hidden flex items-center gap-1.5 bg-amber-500/20 border border-[#F7C600] px-2.5 py-1 rounded-xl">
+            <span class="text-[11px] font-bold text-[#F7C600]">引いたカードが出せます！</span>
+            <button
+              type="button"
+              onclick="playDrawnCardNow()"
+              class="px-2.5 py-1 rounded-lg bg-[#28A745] hover:bg-emerald-500 text-white font-black text-xs shadow cursor-pointer"
+            >
+              そのまま出す
+            </button>
+            <button
+              type="button"
+              onclick="passAfterDraw()"
+              class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs cursor-pointer"
+            >
+              パス
+            </button>
+          </div>
+
+          <!-- UNO! 宣言ボタン -->
+          <button
+            id="unoShoutBtn"
+            type="button"
+            onclick="shoutUnoByPlayer()"
+            class="px-4 py-1.5 rounded-xl bg-gradient-to-b from-[#E52521] to-red-800 text-[#F7C600] font-uno text-base sm:text-lg font-bold tracking-wider border-2 border-[#F7C600] shadow-lg active:scale-95 transition-all cursor-pointer disabled:opacity-35 disabled:pointer-events-none"
+          >
+            UNO!
+          </button>
+        </div>
+
+        <!-- 下段：自分の手札一覧（枚数に応じて重なり幅を自動調整） -->
+        <div class="w-full pt-3 pb-1 overflow-x-auto">
+          <div id="playerHandContainer" class="flex items-end justify-center min-h-[124px] sm:min-h-[144px] px-4">
+            <!-- JavaScriptで手札カードを描画 -->
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ==================== 4色選択モーダル（ワイルド / ドロー4使用時） ==================== -->
+  <div
+    id="colorPickerModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-xs"
+  >
+    <div class="w-full max-w-sm bg-slate-900 border-2 border-[#F7C600] rounded-3xl p-6 text-center shadow-2xl">
+      <span class="text-xs font-uno tracking-widest text-[#F7C600] uppercase">WILD CARD</span>
+      <h2 class="text-xl sm:text-2xl font-black text-white mt-0.5 mb-1">場に出す色を選択</h2>
+      <p class="text-xs text-slate-300 mb-5">次に有効になるカラーを選んでください</p>
+
+      <div class="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onclick="confirmWildColor('red')"
+          class="py-5 rounded-2xl bg-[#E52521] hover:brightness-110 border-3 border-white text-white font-black text-base shadow-lg active:scale-95 transition-all cursor-pointer"
+        >
+          レッド（赤）
+        </button>
+        <button
+          type="button"
+          onclick="confirmWildColor('blue')"
+          class="py-5 rounded-2xl bg-[#0066B3] hover:brightness-110 border-3 border-white text-white font-black text-base shadow-lg active:scale-95 transition-all cursor-pointer"
+        >
+          ブルー（青）
+        </button>
+        <button
+          type="button"
+          onclick="confirmWildColor('green')"
+          class="py-5 rounded-2xl bg-[#28A745] hover:brightness-110 border-3 border-white text-white font-black text-base shadow-lg active:scale-95 transition-all cursor-pointer"
+        >
+          グリーン（緑）
+        </button>
+        <button
+          type="button"
+          onclick="confirmWildColor('yellow')"
+          class="py-5 rounded-2xl bg-[#F7C600] hover:brightness-105 border-3 border-white text-slate-950 font-black text-base shadow-lg active:scale-95 transition-all cursor-pointer"
+        >
+          イエロー（黄）
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ラウンド終了リザルト＆公式得点集計モーダル ==================== -->
+  <div
+    id="resultModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-xs"
+  >
+    <div class="w-full max-w-md bg-slate-900 border-3 border-[#F7C600] rounded-3xl p-6 sm:p-7 text-center shadow-2xl">
+      <div id="resultBadge" class="inline-block px-3.5 py-1 rounded-full bg-[#E52521] border border-[#F7C600] font-uno text-xs font-bold tracking-widest text-[#F7C600] uppercase mb-2">
+        ROUND WINNER
+      </div>
+
+      <h2 id="resultWinnerTitle" class="text-2xl sm:text-3xl font-black text-white mb-1">
+        あなたの勝利！🎉
+      </h2>
+
+      <p id="resultScoreSummary" class="text-sm font-bold text-[#F7C600] mb-4">
+        獲得公式スコア：+145 点
+      </p>
+
+      <!-- 全4人の残り手札＆公式点数内訳 -->
+      <div id="resultBreakdownList" class="bg-black/55 border border-white/15 rounded-2xl p-3.5 mb-5 space-y-2 text-left text-xs sm:text-sm">
+        <!-- JavaScriptで内訳を生成 -->
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-3">
+        <button
+          type="button"
+          onclick="startNewGame()"
+          class="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-b from-[#F7C600] to-amber-500 hover:brightness-105 text-slate-950 border-2 border-white font-black text-sm shadow-lg active:scale-95 transition-all cursor-pointer"
+        >
+          次のゲームを始める
+        </button>
+
+        <a
+          id="shareXBtn"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="flex-1 py-3.5 px-5 rounded-xl bg-[#E52521] hover:bg-red-600 text-white border-2 border-[#F7C600] font-black text-sm shadow-lg active:scale-95 transition-all inline-flex items-center justify-center gap-2"
+        >
+          <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"></path>
+          </svg>
+          <span>結果をXでポスト</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- フッター -->
+  <footer class="w-full py-2 px-4 text-center text-[10px] text-slate-400 font-bold">
+    UNO! 4-PLAYER CLASSIC • 108 CARDS EDITION • NO ADS
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 定数・公式108枚デッキ・カラー＆スコア定義
+    // =========================================================================
+    const COLORS = ['red', 'blue', 'green', 'yellow'];
+
+    const COLOR_META = {
+      red:    { hex: '#E52521', label: 'レッド（赤）',   border: '#E52521' },
+      blue:   { hex: '#0066B3', label: 'ブルー（青）',   border: '#0066B3' },
+      green:  { hex: '#28A745', label: 'グリーン（緑）', border: '#28A745' },
+      yellow: { hex: '#F7C600', label: 'イエロー（黄）', border: '#F7C600' }
+    };
+
+    const CPU_PROFILES = [
+      { id: 0, name: 'あなた (YOU)', isHuman: true },
+      {
+        id: 1,
+        name: 'CPU1・MIA',
+        isHuman: false,
+        forgetUnoRate: 0.35, // 35%の確率でUNO言い忘れを起こす
+        quotes: {
+          play: ['「このカードで流れを変えるよ！」', '「いい色に変えさせてもらうね！」'],
+          draw: ['「うーん、山札から1枚引くね。」', '「今は温存しておこうかな。」'],
+          uno: ['「UNO！あと1枚だよ！」'],
+          caught: ['「あっ！UNOって言うの忘れてた〜！」']
+        }
+      },
+      {
+        id: 2,
+        name: 'CPU2・LEO',
+        isHuman: false,
+        forgetUnoRate: 0.28,
+        quotes: {
+          play: ['「リズム良く攻めていくよ！」', '「どうだ、この一手！」'],
+          draw: ['「ちょっと補給タイムだね。」', '「次のターンで決めるよ！」'],
+          uno: ['「UNO！リーチだぜ！」'],
+          caught: ['「しまった！指摘されちゃった！」']
+        }
+      },
+      {
+        id: 3,
+        name: 'CPU3・REX',
+        isHuman: false,
+        forgetUnoRate: 0.22,
+        quotes: {
+          play: ['「計画通りのカードだ。」', '「盤面をコントロールさせてもらう。」'],
+          draw: ['「焦らず1枚引いておこう。」', '「好機を待つとしよう。」'],
+          uno: ['「UNO。チェックメイト寸前だ。」'],
+          caught: ['「ぬかった…宣言を失念していたとは！」']
+        }
+      }
+    ];
+
+    // =========================================================================
+    // ゲーム状態変数
+    // =========================================================================
+    let players = [];
+    let drawPile = [];
+    let discardPile = [];
+    let currentColor = 'red';
+    let direction = 1;                // 1: 時計回り (0->1->2->3), -1: 反時計回り (0->3->2->1)
+    let currentTurn = 0;
+    let pendingDrawCount = 0;         // 累積ドロー枚数（スタッキング対応）
+    let pendingDrawType = null;       // 'draw2' | 'wild4' | null
+
+    let stackingEnabled = true;       // ドロー累積ルールON/OFF
+    let isFastSpeed = false;          // false: 標準(650ms) / true: 高速(250ms)
+    let soundEnabled = true;
+    let isBusy = false;
+    let roundEnded = false;
+
+    let pendingWildCardId = null;     // 自分がワイルドを出した後の色選択待ちカードID
+    let drawnPlayableCardId = null;   // 自分が山札から引いた直後に出せるカードID
+    let turnTimer = null;
+
+    // =========================================================================
+    // Web Audio API サウンド合成エンジン
+    // =========================================================================
+    let audioCtx = null;
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playCardPlaySound(isAction = false) {
+      if (!soundEnabled) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = isAction ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(isAction ? 520 : 340, now);
+        osc.frequency.exponentialRampToValueAtTime(isAction ? 880 : 140, now + 0.11);
+
+        gain.gain.setValueAtTime(0.24, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      } catch (e) {}
+    }
+
+    function playCardDrawSound() {
+      if (!soundEnabled) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const bufferSize = ctx.sampleRate * 0.065;
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.018));
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1600, now);
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.065);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        noise.start(now);
+      } catch (e) {}
+    }
+
+    function playUnoChimeSound() {
+      if (!soundEnabled) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        [659.25, 987.77].forEach((freq, idx) => {
+          const t = ctx.currentTime + idx * 0.08;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.24, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.26);
+        });
+      } catch (e) {}
+    }
+
+    function playWinFanfareSound() {
+      if (!soundEnabled) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+          const t = ctx.currentTime + idx * 0.09;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.22, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.32);
+        });
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 公式108枚デッキ生成＆シャッフル・山札補充
+    // =========================================================================
+
+    function createOfficial108Deck() {
+      const deck = [];
+      let uid = 1;
+
+      for (const color of COLORS) {
+        // 0 は各色1枚
+        deck.push({ id: `c_${uid++}`, color, type: 'number', value: 0, points: 0 });
+
+        // 1〜9 は各色2枚ずつ
+        for (let num = 1; num <= 9; num++) {
+          deck.push({ id: `c_${uid++}`, color, type: 'number', value: num, points: num });
+          deck.push({ id: `c_${uid++}`, color, type: 'number', value: num, points: num });
+        }
+
+        // スキップ・リバース・ドロー2 は各色2枚ずつ（各20点）
+        for (const actionType of ['skip', 'reverse', 'draw2']) {
+          deck.push({ id: `c_${uid++}`, color, type: actionType, value: null, points: 20 });
+          deck.push({ id: `c_${uid++}`, color, type: actionType, value: null, points: 20 });
+        }
+      }
+
+      // ワイルド4枚・ワイルドドロー4 4枚（各50点）
+      for (let i = 0; i < 4; i++) {
+        deck.push({ id: `c_${uid++}`, color: 'wild', type: 'wild', value: null, points: 50 });
+        deck.push({ id: `c_${uid++}`, color: 'wild', type: 'wild4', value: null, points: 50 });
+      }
+
+      return shuffleArray(deck);
+    }
+
+    function shuffleArray(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function drawSingleCardFromPile() {
+      if (drawPile.length === 0) {
+        if (discardPile.length <= 1) return null;
+        const topCard = discardPile.pop();
+        drawPile = shuffleArray(discardPile);
+        discardPile = [topCard];
+        showToast('山札が尽きたため捨て札をシャッフル補充しました！', 'bg-slate-800 border-[#F7C600]');
+      }
+      return drawPile.pop() || null;
+    }
+
+    function dealCardsToPlayer(seatIdx, count) {
+      for (let i = 0; i < count; i++) {
+        const card = drawSingleCardFromPile();
+        if (card) {
+          players[seatIdx].hand.push(card);
+        }
+      }
+      if (players[seatIdx].hand.length > 1) {
+        players[seatIdx].unoDeclared = false;
+        players[seatIdx].unoForgot = false;
+      }
+      if (seatIdx === 0) {
+        sortPlayerHand();
+      }
+    }
+
+    function sortPlayerHand() {
+      const colorOrder = { red: 1, blue: 2, green: 3, yellow: 4, wild: 5 };
+      const typeOrder = { number: 1, skip: 2, reverse: 3, draw2: 4, wild: 5, wild4: 6 };
+      players[0].hand.sort((a, b) => {
+        if (colorOrder[a.color] !== colorOrder[b.color]) {
+          return colorOrder[a.color] - colorOrder[b.color];
+        }
+        if (typeOrder[a.type] !== typeOrder[b.type]) {
+          return typeOrder[a.type] - typeOrder[b.type];
+        }
+        return (a.value ?? 99) - (b.value ?? 99);
+      });
+    }
+
+    // =========================================================================
+    // カードプレイ可否判定ロジック（ドロー累積ルール対応）
+    // =========================================================================
+
+    function canPlayCard(card) {
+      const topCard = discardPile[discardPile.length - 1];
+      if (!topCard) return true;
+
+      // ドロー累積（+2 / +4）が進行中の場合
+      if (pendingDrawCount > 0) {
+        if (!stackingEnabled) return false;
+        if (pendingDrawType === 'draw2') {
+          return card.type === 'draw2';
+        }
+        if (pendingDrawType === 'wild4') {
+          return card.type === 'wild4';
+        }
+        return false;
+      }
+
+      // ワイルド系はいつでも出せる
+      if (card.color === 'wild') return true;
+
+      // 色一致
+      if (card.color === currentColor) return true;
+
+      // 数字一致
+      if (card.type === 'number' && topCard.type === 'number' && card.value === topCard.value) {
+        return true;
+      }
+
+      // アクション記号一致（スキップ同士、リバース同士、ドロー2同士）
+      if (card.type !== 'number' && card.type === topCard.type) {
+        return true;
+      }
+
+      return false;
+    }
+
+    // =========================================================================
+    // 新規ゲーム初期化
+    // =========================================================================
+
+    function startNewGame() {
+      if (turnTimer) clearTimeout(turnTimer);
+      closeColorPickerModal();
+      closeResultModal();
+
+      drawPile = createOfficial108Deck();
+      discardPile = [];
+      direction = 1;
+      currentTurn = 0;
+      pendingDrawCount = 0;
+      pendingDrawType = null;
+      isBusy = false;
+      roundEnded = false;
+      pendingWildCardId = null;
+      drawnPlayableCardId = null;
+
+      players = CPU_PROFILES.map(prof => ({
+        ...prof,
+        hand: [],
+        unoDeclared: false,
+        unoForgot: false
+      }));
+
+      // 全員に7枚ずつ配布
+      for (let s = 0; s < 4; s++) {
+        dealCardsToPlayer(s, 7);
+      }
+
+      // 最初の場の札は数字カードになるまで引く
+      let firstCard = drawSingleCardFromPile();
+      while (firstCard && firstCard.type !== 'number') {
+        drawPile.unshift(firstCard);
+        drawPile = shuffleArray(drawPile);
+        firstCard = drawSingleCardFromPile();
+      }
+      firstCard.angle = 0;
+      discardPile.push(firstCard);
+      currentColor = firstCard.color;
+
+      playCardPlaySound(false);
+      updateAllUI();
+      setTurnStatus('あなたの番です！出せるカードをタップするか山札を引いてください');
+    }
+
+    // =========================================================================
+    // プレイヤー（座席0）操作ハンドラ
+    // =========================================================================
+
+    function handlePlayerCardClick(cardId) {
+      if (roundEnded || isBusy || currentTurn !== 0 || pendingWildCardId) return;
+
+      const me = players[0];
+      const card = me.hand.find(c => c.id === cardId);
+      if (!card || !canPlayCard(card)) return;
+
+      // ワイルド系の場合は4色選択モーダルを開く
+      if (card.color === 'wild') {
+        pendingWildCardId = card.id;
+        drawnPlayableCardId = null;
+        openColorPickerModal();
+        return;
+      }
+
+      drawnPlayableCardId = null;
+      executePlayCard(0, card, card.color);
+    }
+
+    function confirmWildColor(chosenColor) {
+      if (!pendingWildCardId) return;
+      const card = players[0].hand.find(c => c.id === pendingWildCardId);
+      pendingWildCardId = null;
+      closeColorPickerModal();
+
+      if (card) {
+        executePlayCard(0, card, chosenColor);
+      }
+    }
+
+    function handleDrawPileClick() {
+      if (roundEnded || isBusy || currentTurn !== 0 || pendingWildCardId || drawnPlayableCardId) return;
+
+      const me = players[0];
+
+      // 累積ドロー（+2 / +4）を受け止める場合
+      if (pendingDrawCount > 0) {
+        const count = pendingDrawCount;
+        dealCardsToPlayer(0, count);
+        playCardDrawSound();
+        showToast(`累積ペナルティで ${count}枚 引きました！`, 'bg-[#E52521] border-[#F7C600]');
+        pendingDrawCount = 0;
+        pendingDrawType = null;
+
+        const nextSeat = getNextSeatIndex(0, 1);
+        advanceToTurn(nextSeat);
+        return;
+      }
+
+      // 通常時：山札から1枚引く
+      const drawn = drawSingleCardFromPile();
+      if (!drawn) return;
+
+      me.hand.push(drawn);
+      if (me.hand.length > 1) {
+        me.unoDeclared = false;
+        me.unoForgot = false;
+      }
+      playCardDrawSound();
+
+      // 引いたカードがその場で出せる場合は「そのまま出す / パス」を選択可能にする
+      if (canPlayCard(drawn)) {
+        drawnPlayableCardId = drawn.id;
+        updateAllUI();
+        setTurnStatus('引いたカードが出せます！「そのまま出す」か「パス」を選んでください');
+      } else {
+        sortPlayerHand();
+        showToast('出せるカードがないためパスします', 'bg-slate-800 border-white/25');
+        const nextSeat = getNextSeatIndex(0, 1);
+        advanceToTurn(nextSeat);
+      }
+    }
+
+    function playDrawnCardNow() {
+      if (!drawnPlayableCardId || currentTurn !== 0) return;
+      const cardId = drawnPlayableCardId;
+      drawnPlayableCardId = null;
+      handlePlayerCardClick(cardId);
+    }
+
+    function passAfterDraw() {
+      if (!drawnPlayableCardId || currentTurn !== 0) return;
+      drawnPlayableCardId = null;
+      sortPlayerHand();
+      const nextSeat = getNextSeatIndex(0, 1);
+      advanceToTurn(nextSeat);
+    }
+
+    // =========================================================================
+    // 「UNO!」宣言＆CPU言い忘れ「指摘！」システム
+    // =========================================================================
+
+    function shoutUnoByPlayer() {
+      if (roundEnded) return;
+      const me = players[0];
+      // 残り2枚以下（出す直前〜出した直後）ならUNO宣言有効
+      if (me.hand.length <= 2 && !me.unoDeclared) {
+        me.unoDeclared = true;
+        me.unoForgot = false;
+        playUnoChimeSound();
+        showToast('「UNO!!」宣言成功！', 'bg-[#E52521] border-[#F7C600]');
+        updateAllUI();
+      }
+    }
+
+    function catchCpuUnoForgot(cpuSeatIdx) {
+      if (roundEnded) return;
+      const cpu = players[cpuSeatIdx];
+      if (!cpu || cpu.isHuman || cpu.hand.length !== 1 || !cpu.unoForgot) return;
+
+      cpu.unoForgot = false;
+      cpu.unoDeclared = false;
+      dealCardsToPlayer(cpuSeatIdx, 2);
+      playUnoChimeSound();
+      sayCpuQuote(cpuSeatIdx, 'caught');
+      showToast(`${cpu.name} のUNO言い忘れを指摘！ペナルティ +2枚！`, 'bg-[#F7C600] text-slate-950 border-white');
+      updateAllUI();
+    }
+
+    // =========================================================================
+    // 共通カードプレイ処理・アクション効果適用・ターン進行
+    // =========================================================================
+
+    function getNextSeatIndex(fromSeat, steps = 1) {
+      return (fromSeat + direction * steps + 40) % 4;
+    }
+
+    function executePlayCard(seatIdx, card, chosenColor) {
+      const player = players[seatIdx];
+      const idx = player.hand.findIndex(c => c.id === card.id);
+      if (idx === -1) return;
+
+      // 自分の手番が終わる瞬間（別プレイヤーへ渡る前）にUNO宣言チェック
+      player.hand.splice(idx, 1);
+      card.angle = Math.floor(Math.random() * 26) - 13;
+      discardPile.push(card);
+      currentColor = chosenColor;
+
+      const isAction = card.type !== 'number';
+      playCardPlaySound(isAction);
+
+      // 上がり（手札0枚）判定
+      if (player.hand.length === 0) {
+        roundEnded = true;
+        updateAllUI();
+        handleRoundVictory(seatIdx);
+        return;
+      }
+
+      // 残り1枚になった時のUNO宣言判定
+      if (player.hand.length === 1) {
+        if (player.isHuman) {
+          if (!player.unoDeclared) {
+            // プレイヤーがUNOボタンを押さずに1枚になった場合、短い猶予を与えつつ次のターン移行までに押さなければペナルティ
+            player.unoForgot = true;
+            showToast('残り1枚！「UNO!」ボタンを押してください！', 'bg-[#E52521] border-[#F7C600]');
+          }
+        } else {
+          // CPUは性格に応じた確率でUNO宣言または言い忘れ
+          if (Math.random() < player.forgetUnoRate) {
+            player.unoForgot = true;
+            player.unoDeclared = false;
+          } else {
+            player.unoDeclared = true;
+            player.unoForgot = false;
+            playUnoChimeSound();
+            sayCpuQuote(seatIdx, 'uno');
+            showToast(`${player.name}：「UNO!!」`, 'bg-blue-700 border-[#F7C600]');
+          }
+        }
+      }
+
+      // アクションカード効果の解決
+      let skipSteps = 1;
+
+      if (card.type === 'reverse') {
+        direction *= -1;
+        showToast(`リバース！進行方向が【${direction === 1 ? '時計回り ↻' : '反時計回り ↺'}】に反転！`, 'bg-purple-700 border-[#F7C600]');
+      } else if (card.type === 'skip') {
+        const skippedSeat = getNextSeatIndex(seatIdx, 1);
+        skipSteps = 2;
+        showToast(`スキップ！${players[skippedSeat].name} の手番を飛ばします！`, 'bg-amber-600 border-white');
+      } else if (card.type === 'draw2') {
+        if (stackingEnabled) {
+          pendingDrawCount += 2;
+          pendingDrawType = 'draw2';
+          showToast(`ドロー2！累積 +${pendingDrawCount}枚！（ドロー2で重ね返し可能）`, 'bg-[#E52521] border-[#F7C600]');
+        } else {
+          const victimSeat = getNextSeatIndex(seatIdx, 1);
+          dealCardsToPlayer(victimSeat, 2);
+          skipSteps = 2;
+          showToast(`ドロー2！${players[victimSeat].name} が2枚引いてスキップ！`, 'bg-[#E52521] border-white');
+        }
+      } else if (card.type === 'wild') {
+        showToast(`ワイルド！場の色が【${COLOR_META[chosenColor].label}】に変わりました！`, 'bg-slate-800 border-[#F7C600]');
+      } else if (card.type === 'wild4') {
+        if (stackingEnabled) {
+          pendingDrawCount += 4;
+          pendingDrawType = 'wild4';
+          showToast(`ワイルドドロー4！累積 +${pendingDrawCount}枚！（ドロー4で重ね返し可能）`, 'bg-[#E52521] border-[#F7C600]');
+        } else {
+          const victimSeat = getNextSeatIndex(seatIdx, 1);
+          dealCardsToPlayer(victimSeat, 4);
+          skipSteps = 2;
+          showToast(`ワイルドドロー4！${players[victimSeat].name} が4枚引いてスキップ！`, 'bg-[#E52521] border-white');
+        }
+      }
+
+      if (!player.isHuman && card.type === 'number') {
+        sayCpuQuote(seatIdx, 'play');
+      }
+
+      const nextSeat = getNextSeatIndex(seatIdx, skipSteps);
+      advanceToTurn(nextSeat);
+    }
+
+    function advanceToTurn(nextSeat) {
+      // もしプレイヤーが残り1枚のままUNO宣言を忘れて次へ進んだら即2枚ペナルティ
+      if (currentTurn === 0 && players[0].hand.length === 1 && !players[0].unoDeclared && players[0].unoForgot) {
+        players[0].unoForgot = false;
+        dealCardsToPlayer(0, 2);
+        playCardDrawSound();
+        showToast('UNO言い忘れ！ペナルティで2枚引きました！', 'bg-[#E52521] border-[#F7C600]');
+      }
+
+      currentTurn = nextSeat;
+      drawnPlayableCardId = null;
+      updateAllUI();
+
+      if (roundEnded) return;
+
+      if (currentTurn === 0) {
+        isBusy = false;
+        updateAllUI();
+        if (pendingDrawCount > 0) {
+          const playableStack = players[0].hand.some(c => canPlayCard(c));
+          setTurnStatus(
+            playableStack
+              ? `累積 +${pendingDrawCount}枚！同じドローカードを重ねるか、山札をタップして受け取ってください`
+              : `累積 +${pendingDrawCount}枚！重ねられるカードがないため山札をタップして引いてください`
+          );
+        } else {
+          setTurnStatus('あなたの番です！出せるカードをタップするか山札を引いてください');
+        }
+      } else {
+        isBusy = true;
+        updateAllUI();
+        setTurnStatus(`${players[currentTurn].name} が思考中...`);
+        const delay = isFastSpeed ? 280 : 720;
+        turnTimer = setTimeout(() => {
+          executeCpuTurn(currentTurn);
+        }, delay);
+      }
+    }
+
+    // =========================================================================
+    // CPU AI 思考ロジック
+    // =========================================================================
+
+    function executeCpuTurn(seatIdx) {
+      if (roundEnded) return;
+      const cpu = players[seatIdx];
+
+      // もし他プレイヤー（あなた）が前のCPUのUNO言い忘れを見逃したまま自分のターンが来たら、ここで自動宣言済みにする
+      for (const p of players) {
+        if (!p.isHuman && p.id !== seatIdx && p.hand.length === 1 && p.unoForgot) {
+          p.unoForgot = false;
+          p.unoDeclared = true;
+        }
+      }
+
+      const playable = cpu.hand.filter(c => canPlayCard(c));
+
+      // 累積ドローを受け止めるしかない場合
+      if (pendingDrawCount > 0 && playable.length === 0) {
+        const count = pendingDrawCount;
+        dealCardsToPlayer(seatIdx, count);
+        playCardDrawSound();
+        showToast(`${cpu.name} が累積ペナルティ ${count}枚 を引きました！`, 'bg-slate-800 border-[#F7C600]');
+        pendingDrawCount = 0;
+        pendingDrawType = null;
+        isBusy = false;
+        advanceToTurn(getNextSeatIndex(seatIdx, 1));
+        return;
+      }
+
+      // 出せるカードがある場合
+      if (playable.length > 0) {
+        const chosenCard = selectBestCardForCpu(cpu, playable);
+        const chosenColor = chosenCard.color === 'wild' ? pickBestColorForCpu(cpu) : chosenCard.color;
+        isBusy = false;
+        executePlayCard(seatIdx, chosenCard, chosenColor);
+        return;
+      }
+
+      // 出せるカードがない場合：山札から1枚引く
+      const drawn = drawSingleCardFromPile();
+      if (drawn) {
+        cpu.hand.push(drawn);
+        if (cpu.hand.length > 1) {
+          cpu.unoDeclared = false;
+          cpu.unoForgot = false;
+        }
+        playCardDrawSound();
+        sayCpuQuote(seatIdx, 'draw');
+
+        if (canPlayCard(drawn)) {
+          const chosenColor = drawn.color === 'wild' ? pickBestColorForCpu(cpu) : drawn.color;
+          isBusy = false;
+          executePlayCard(seatIdx, drawn, chosenColor);
+          return;
+        }
+      }
+
+      isBusy = false;
+      advanceToTurn(getNextSeatIndex(seatIdx, 1));
+    }
+
+    function selectBestCardForCpu(cpu, playable) {
+      const nextSeat = getNextSeatIndex(cpu.id, 1);
+      const nextPlayer = players[nextSeat];
+
+      // 次の人が残り1〜2枚なら妨害カード（ドロー4・ドロー2・スキップ・リバース）を最優先
+      if (nextPlayer.hand.length <= 2) {
+        const attackCard = playable.find(c => ['wild4', 'draw2', 'skip', 'reverse'].includes(c.type));
+        if (attackCard) return attackCard;
+      }
+
+      // ワイルド系はなるべく温存し、色付きカード（特に高得点カード）から優先して出す
+      const nonWild = playable.filter(c => c.color !== 'wild');
+      if (nonWild.length > 0) {
+        nonWild.sort((a, b) => b.points - a.points);
+        return nonWild[0];
+      }
+
+      return playable[0];
+    }
+
+    function pickBestColorForCpu(cpu) {
+      const counts = { red: 0, blue: 0, green: 0, yellow: 0 };
+      for (const c of cpu.hand) {
+        if (counts[c.color] !== undefined) {
+          counts[c.color]++;
+        }
+      }
+      let bestColor = 'red';
+      let maxCnt = -1;
+      for (const color of COLORS) {
+        if (counts[color] > maxCnt) {
+          maxCnt = counts[color];
+          bestColor = color;
+        }
+      }
+      return bestColor;
+    }
+
+    // =========================================================================
+    // ラウンド勝利・公式点数集計＆X結果シェア
+    // =========================================================================
+
+    function handleRoundVictory(winnerSeatIdx) {
+      playWinFanfareSound();
+      const winner = players[winnerSeatIdx];
+
+      // 他の3人の残り手札から公式点数を集計
+      let totalScore = 0;
+      const breakdownHtml = players.map(p => {
+        const pts = p.hand.reduce((sum, c) => sum + c.points, 0);
+        if (p.id !== winnerSeatIdx) {
+          totalScore += pts;
+        }
+        const isWin = p.id === winnerSeatIdx;
+        return `
+          <div class="flex items-center justify-between py-1.5 px-2.5 rounded-xl ${isWin ? 'bg-emerald-500/20 border border-emerald-400' : 'bg-white/5'}">
+            <div class="flex items-center gap-2">
+              <span class="font-black ${isWin ? 'text-[#F7C600]' : 'text-white'}">${p.name}</span>
+              ${isWin ? '<span class="px-1.5 py-0.2 rounded bg-[#F7C600] text-black font-uno text-[10px] font-bold">1st</span>' : ''}
+            </div>
+            <div class="font-uno text-xs sm:text-sm ${isWin ? 'text-emerald-300 font-bold' : 'text-slate-300'}">
+              ${isWin ? '上がり (0枚)' : `残り ${p.hand.length}枚 (${pts}点)`}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('resultBadge').textContent = winnerSeatIdx === 0 ? 'CONGRATULATIONS!' : 'ROUND FINISHED';
+      document.getElementById('resultWinnerTitle').textContent =
+        winnerSeatIdx === 0 ? 'あなたの勝利！🎉' : `${winner.name} の勝利！`;
+      document.getElementById('resultScoreSummary').textContent =
+        `${winner.name} が公式スコア +${totalScore} 点 を獲得！`;
+      document.getElementById('resultBreakdownList').innerHTML = breakdownHtml;
+
+      const sharePhrase = winnerSeatIdx === 0
+        ? `4人対戦UNOで見事1位上がり（公式スコア +${totalScore}点）を達成しました！🎉`
+        : `4人対戦UNOで白熱バトル！（勝者：${winner.name} / +${totalScore}点）`;
+
+      const tweetText =
+        `【UNO! 4-PLAYER CLASSIC】🟥🟦🟩🟨\n` +
+        `${sharePhrase}\n` +
+        `#UNO #ウノ #カードゲーム\n`;
+
+      document.getElementById('shareXBtn').href =
+        `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}&url=${encodeURIComponent(window.location.href)}`;
+
+      const modal = document.getElementById('resultModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    // =========================================================================
+    // 精密カードSVG＆DOMレンダリング
+    // =========================================================================
+
+    function getCardCenterGraphic(card, isSmall = false) {
+      const colorHex = card.color === 'wild' ? '#18181B' : COLOR_META[card.color].hex;
+      const textColor = card.color === 'yellow' ? '#18181B' : colorHex;
+      const numSize = isSmall ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl';
+
+      if (card.type === 'number') {
+        return `
+          <span class="font-uno ${numSize} font-bold z-10 leading-none drop-shadow-[0_2px_0_rgba(0,0,0,0.28)]" style="color: ${textColor};">
+            ${card.value}
+          </span>
+        `;
+      }
+
+      if (card.type === 'skip') {
+        return `
+          <svg class="w-8 h-8 sm:w-10 sm:h-10 z-10 drop-shadow-xs" viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="18" r="12" stroke="${textColor}" stroke-width="4.5"/>
+            <line x1="9.5" y1="26.5" x2="26.5" y2="9.5" stroke="${textColor}" stroke-width="4.5" stroke-linecap="round"/>
+          </svg>
+        `;
+      }
+
+      if (card.type === 'reverse') {
+        return `
+          <svg class="w-8 h-8 sm:w-10 sm:h-10 z-10 drop-shadow-xs" viewBox="0 0 36 36" fill="none">
+            <path d="M11 13H24L20 9M25 23H12L16 27" stroke="${textColor}" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        `;
+      }
+
+      if (card.type === 'draw2') {
+        return `
+          <div class="relative w-9 h-9 sm:w-11 sm:h-11 z-10 flex items-center justify-center">
+            <div class="absolute top-1 left-1.5 w-5 h-7 rounded-xs border-2 border-slate-900 shadow-xs" style="background-color: ${colorHex};"></div>
+            <div class="absolute bottom-1 right-1.5 w-5 h-7 rounded-xs border-2 border-slate-900 shadow-sm" style="background-color: ${colorHex};"></div>
+          </div>
+        `;
+      }
+
+      if (card.type === 'wild') {
+        return `
+          <span class="font-uno text-xs sm:text-sm font-bold text-white z-10 tracking-wider drop-shadow-[0_2px_2px_rgba(0,0,0,0.9)]">
+            WILD
+          </span>
+        `;
+      }
+
+      if (card.type === 'wild4') {
+        return `
+          <div class="relative w-10 h-10 sm:w-12 sm:h-12 z-10 flex items-center justify-center">
+            <div class="absolute top-0.5 left-1 w-4 h-6 rounded-xs bg-[#E52521] border border-white shadow-xs"></div>
+            <div class="absolute top-1.5 right-1 w-4 h-6 rounded-xs bg-[#0066B3] border border-white shadow-xs"></div>
+            <div class="absolute bottom-1.5 left-2 w-4 h-6 rounded-xs bg-[#F7C600] border border-white shadow-xs"></div>
+            <div class="absolute bottom-0.5 right-2 w-4 h-6 rounded-xs bg-[#28A745] border border-white shadow-sm"></div>
+          </div>
+        `;
+      }
+
+      return '';
+    }
+
+    function getCornerLabel(card) {
+      if (card.type === 'number') return `${card.value}`;
+      if (card.type === 'skip') return '⊘';
+      if (card.type === 'reverse') return '⇄';
+      if (card.type === 'draw2') return '+2';
+      if (card.type === 'wild') return 'W';
+      if (card.type === 'wild4') return '+4';
+      return '';
+    }
+
+    function renderUnoCardHtml(card, options = {}) {
+      const {
+        sizeClass = 'w-[70px] h-[104px] sm:w-[82px] sm:h-[122px]',
+        extraClass = '',
+        styleAttr = '',
+        onClickAttr = ''
+      } = options;
+
+      const bgHex = card.color === 'wild' ? '#18181B' : COLOR_META[card.color].hex;
+      const cornerText = getCornerLabel(card);
+      const ovalHtml = card.color === 'wild'
+        ? `<div class="uno-oval-wild"></div>`
+        : `<div class="uno-oval"></div>`;
+
+      return `
+        <div ${onClickAttr} style="${styleAttr}" class="uno-card ${sizeClass} ${extraClass} shrink-0">
+          <div class="uno-card-inner" style="background-color: ${bgHex};">
+            ${ovalHtml}
+            <span class="absolute top-1 left-1.5 font-uno text-[11px] sm:text-xs font-bold text-white drop-shadow-[0_1.5px_0_rgba(0,0,0,0.85)] z-10 leading-none">
+              ${cornerText}
+            </span>
+            ${getCardCenterGraphic(card)}
+            <span class="absolute bottom-1 right-1.5 font-uno text-[11px] sm:text-xs font-bold text-white drop-shadow-[0_1.5px_0_rgba(0,0,0,0.85)] z-10 leading-none rotate-180">
+              ${cornerText}
+            </span>
+          </div>
+        </div>
+      `;
+    }
+
+    function updateAllUI() {
+      // 1. 有効色バッジ更新
+      const meta = COLOR_META[currentColor];
+      const pill = document.getElementById('activeColorPill');
+      pill.style.borderColor = meta.border;
+      document.getElementById('activeColorDot').style.backgroundColor = meta.hex;
+      document.getElementById('activeColorName').textContent = meta.label;
+
+      // 2. 累積ドロー警告バッジ
+      const drawBadge = document.getElementById('pendingDrawBadge');
+      if (pendingDrawCount > 0) {
+        drawBadge.classList.remove('hidden');
+        document.getElementById('pendingDrawCount').textContent = pendingDrawCount;
+      } else {
+        drawBadge.classList.add('hidden');
+      }
+
+      // 3. 進行方向リング＆テキスト
+      const dirRing = document.getElementById('directionRing');
+      const dirText = document.getElementById('directionText');
+      if (direction === 1) {
+        dirRing.classList.remove('dir-ring-ccw');
+        dirRing.classList.add('dir-ring-cw');
+        dirText.textContent = '時計回り ↻';
+      } else {
+        dirRing.classList.remove('dir-ring-cw');
+        dirRing.classList.add('dir-ring-ccw');
+        dirText.textContent = '反時計回り ↺';
+      }
+
+      // 4. 山札残り枚数＆引けるパルス状態
+      document.getElementById('deckCountText').textContent = drawPile.length;
+      const drawPileBtn = document.getElementById('drawPileBtn');
+      const canDrawNow = !roundEnded && !isBusy && currentTurn === 0 && !pendingWildCardId && !drawnPlayableCardId;
+      drawPileBtn.classList.toggle('deck-drawable', canDrawNow);
+
+      // 5. 捨て札（直近3枚を角度を変えて重ねて表示）
+      const discardContainer = document.getElementById('discardPileStack');
+      const visibleTopCards = discardPile.slice(-3);
+      discardContainer.innerHTML = visibleTopCards.map((c, idx) => {
+        const rot = c.angle || 0;
+        return renderUnoCardHtml(c, {
+          sizeClass: 'w-full h-full',
+          extraClass: 'absolute inset-0',
+          styleAttr: `transform: rotate(${rot}deg); z-index: ${idx + 1};`
+        });
+      }).join('');
+
+      // 6. CPU3人の座席UI（手番ハイライト・残り枚数・UNOバッジ・指摘ボタン）
+      for (let s = 1; s <= 3; s++) {
+        const cpu = players[s];
+        const seatBox = document.getElementById(`seatBox_${s}`);
+        seatBox.classList.toggle('seat-turn-active', !roundEnded && currentTurn === s);
+
+        document.getElementById(`cardCount_${s}`).textContent = cpu.hand.length;
+
+        const unoBadge = document.getElementById(`cpuUnoBadge_${s}`);
+        unoBadge.classList.toggle('hidden', !(cpu.hand.length === 1 && cpu.unoDeclared));
+
+        const catchBtn = document.getElementById(`catchBtn_${s}`);
+        catchBtn.classList.toggle('hidden', !(cpu.hand.length === 1 && cpu.unoForgot && !roundEnded));
+      }
+
+      // 7. 自分の手札＆UNO宣言ボタン＆引いた直後選択バー
+      const me = players[0];
+      const mySeatBox = document.getElementById('seatBox_0');
+      mySeatBox.classList.toggle('seat-turn-active', !roundEnded && currentTurn === 0);
+
+      document.getElementById('playerCardCount').textContent = me.hand.length;
+      document.getElementById('playerUnoDeclaredBadge').classList.toggle('hidden', !me.unoDeclared);
+
+      const unoBtn = document.getElementById('unoShoutBtn');
+      const canShoutUno = !roundEnded && me.hand.length <= 2 && !me.unoDeclared;
+      unoBtn.disabled = !canShoutUno;
+      unoBtn.classList.toggle('uno-btn-urgent', canShoutUno);
+
+      const choiceBar = document.getElementById('drawnChoiceBar');
+      choiceBar.classList.toggle('hidden', !drawnPlayableCardId);
+
+      // 自分の手札カード一覧（枚数が多い時は自動で重なり幅を調整）
+      const handContainer = document.getElementById('playerHandContainer');
+      const count = me.hand.length;
+      const overlapPx = count <= 6 ? 6 : count <= 9 ? -14 : count <= 13 ? -26 : -36;
+
+      handContainer.innerHTML = me.hand.map((card, i) => {
+        const isMyTurn = !roundEnded && !isBusy && currentTurn === 0 && !pendingWildCardId;
+        const playable = isMyTurn && canPlayCard(card) && (!drawnPlayableCardId || card.id === drawnPlayableCardId);
+
+        const stateClass = !isMyTurn
+          ? ''
+          : playable
+            ? 'hand-card-playable'
+            : 'hand-card-disabled';
+
+        const marginStyle = i === 0 ? '' : `margin-left: ${overlapPx}px;`;
+        return renderUnoCardHtml(card, {
+          sizeClass: 'w-[68px] h-[102px] sm:w-[82px] sm:h-[122px]',
+          extraClass: stateClass,
+          styleAttr: `${marginStyle} z-index: ${i + 1};`,
+          onClickAttr: playable ? `onclick="handlePlayerCardClick('${card.id}')"` : ''
+        });
+      }).join('');
+    }
+
+    // =========================================================================
+    // UIユーティリティ（トースト・セリフ・モーダル・設定トグル）
+    // =========================================================================
+
+    function showToast(message, colorClasses = 'bg-slate-900 border-[#F7C600]') {
+      const layer = document.getElementById('toastLayer');
+      const el = document.createElement('div');
+      el.className = `toast-banner absolute top-0 left-1/2 px-4 py-2 rounded-2xl border-2 ${colorClasses} text-white font-black text-xs sm:text-sm shadow-2xl text-center whitespace-nowrap`;
+      el.textContent = message;
+      layer.innerHTML = '';
+      layer.appendChild(el);
+    }
+
+    function sayCpuQuote(seatIdx, category) {
+      const cpu = players[seatIdx];
+      if (!cpu || !cpu.quotes) return;
+      const list = cpu.quotes[category];
+      if (list && list.length > 0) {
+        const text = list[Math.floor(Math.random() * list.length)];
+        const el = document.getElementById(`cpuQuote_${seatIdx}`);
+        if (el) el.textContent = text;
+      }
+    }
+
+    function setTurnStatus(text) {
+      document.getElementById('turnStatusText').textContent = text;
+    }
+
+    function openColorPickerModal() {
+      const modal = document.getElementById('colorPickerModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeColorPickerModal() {
+      const modal = document.getElementById('colorPickerModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function closeResultModal() {
+      const modal = document.getElementById('resultModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function toggleStackingRule() {
+      stackingEnabled = !stackingEnabled;
+      const btn = document.getElementById('stackToggleBtn');
+      const label = document.getElementById('stackLabelText');
+      label.textContent = stackingEnabled ? 'ON' : 'OFF';
+      if (stackingEnabled) {
+        btn.className = 'px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer bg-emerald-600/25 border-emerald-400 text-emerald-200';
+      } else {
+        btn.className = 'px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer bg-slate-800/90 border-white/15 text-slate-400';
+      }
+      updateAllUI();
+    }
+
+    function toggleGameSpeed() {
+      isFastSpeed = !isFastSpeed;
+      document.getElementById('speedLabelText').textContent = isFastSpeed ? '高速' : '標準';
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('soundOnIcon').classList.toggle('hidden', !soundEnabled);
+      document.getElementById('soundOffIcon').classList.toggle('hidden', soundEnabled);
+      if (soundEnabled) playCardPlaySound(false);
+    }
+
+    // 初期スタート
+    window.addEventListener('DOMContentLoaded', startNewGame);
+  </script>
+</body>
+</html>
